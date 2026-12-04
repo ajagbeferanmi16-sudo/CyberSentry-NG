@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated CyberSentry NG analyst or organization operator profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["analyst"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "ThreatReport": {
+      "title": "ThreatReport",
+      "description": "AI-analyzed cybersecurity or phishing threat inspection record.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scanType": {
+          "type": "string",
+          "enum": ["url", "sms", "email", "payload"]
+        },
+        "targetInput": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["malicious", "suspicious", "safe"]
+        },
+        "riskScore": {
+          "type": "integer"
+        },
+        "confidence": {
+          "type": "integer"
+        },
+        "threatCategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "nigerianContext": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "recommendedAction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "iocs": {
+          "type": "array",
+          "description": "Extracted indicators of compromise (max 20 items)."
+        },
+        "blocked": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["blocked", "investigating", "resolved", "false_positive"]
+        },
+        "regulatoryAgency": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "ownerId",
+        "scanType",
+        "targetInput",
+        "verdict",
+        "riskScore",
+        "confidence",
+        "threatCategory",
+        "summary",
+        "recommendedAction",
+        "iocs",
+        "blocked",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlockedRule": {
+      "title": "BlockedRule",
+      "description": "Real-time phishing and threat blocking firewall rule owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ruleType": {
+          "type": "string",
+          "enum": ["domain", "url", "sender_id", "ip_address", "keyword"]
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "high", "medium"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "hitCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ruleId",
+        "ownerId",
+        "ruleType",
+        "pattern",
+        "reason",
+        "severity",
+        "active",
+        "hitCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document containing PII (email, displayName, organization)."
+    },
+    "/threatReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ThreatReport" },
+      "description": "Threat inspection and phishing incident reports scoped by ownerId."
+    },
+    "/blockedRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/BlockedRule" },
+      "description": "Active blocking rules for domains, URLs, sender IDs, IPs, and keywords scoped by ownerId."
+    }
+  }
+}

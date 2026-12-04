@@ -1,0 +1,6 @@
+{
+  "name": "CyberSentry NG",
+  "description": "AI-powered Nigerian cybersecurity platform for real-time threat detection, phishing blocking, and incident intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

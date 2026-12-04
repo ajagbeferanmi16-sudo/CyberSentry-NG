@@ -1,0 +1,206 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Boot connection check document (read-only, single document ID)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'ajagbeferanmi16@gmail.com'
+      );
+    }
+
+    // UserProfile Validation Blueprint
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'organization', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 120))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.role == 'analyst'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ThreatReport Validation Blueprint
+    function isValidThreatReport(data, reportId) {
+      return data.keys().hasAll([
+          'reportId', 'ownerId', 'scanType', 'targetInput', 'verdict',
+          'riskScore', 'confidence', 'threatCategory', 'summary',
+          'recommendedAction', 'iocs', 'blocked', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reportId', 'ownerId', 'scanType', 'targetInput', 'verdict',
+          'riskScore', 'confidence', 'threatCategory', 'summary', 'nigerianContext',
+          'recommendedAction', 'iocs', 'blocked', 'status', 'regulatoryAgency',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.reportId)
+        && data.reportId == reportId
+        && isValidId(data.ownerId)
+        && data.scanType in ['url', 'sms', 'email', 'payload']
+        && data.targetInput is string && data.targetInput.size() >= 1 && data.targetInput.size() <= 2000
+        && data.verdict in ['malicious', 'suspicious', 'safe']
+        && data.riskScore is int && data.riskScore >= 0 && data.riskScore <= 100
+        && data.confidence is int && data.confidence >= 0 && data.confidence <= 100
+        && data.threatCategory is string && data.threatCategory.size() >= 1 && data.threatCategory.size() <= 120
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000
+        && (!('nigerianContext' in data) || (data.nigerianContext is string && data.nigerianContext.size() <= 1000))
+        && data.recommendedAction is string && data.recommendedAction.size() >= 1 && data.recommendedAction.size() <= 500
+        && data.iocs is list && data.iocs.size() <= 20
+        && (data.iocs.size() == 0 || (data.iocs[0] is string && data.iocs[0].size() <= 256))
+        && data.blocked is bool
+        && data.status in ['blocked', 'investigating', 'resolved', 'false_positive']
+        && (!('regulatoryAgency' in data) || (data.regulatoryAgency is string && data.regulatoryAgency.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // BlockedRule Validation Blueprint
+    function isValidBlockedRule(data, ruleId) {
+      return data.keys().hasAll([
+          'ruleId', 'ownerId', 'ruleType', 'pattern', 'reason',
+          'severity', 'active', 'hitCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ruleId', 'ownerId', 'ruleType', 'pattern', 'reason',
+          'severity', 'active', 'hitCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ruleId)
+        && data.ruleId == ruleId
+        && isValidId(data.ownerId)
+        && data.ruleType in ['domain', 'url', 'sender_id', 'ip_address', 'keyword']
+        && data.pattern is string && data.pattern.size() >= 1 && data.pattern.size() <= 300
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500
+        && data.severity in ['critical', 'high', 'medium']
+        && data.active is bool
+        && data.hitCount is int && data.hitCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection (PII isolated to owner or verified admin; no list)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'organization', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Threat Reports collection
+    match /threatReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidThreatReport(incoming(), reportId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidThreatReport(incoming(), reportId)
+        && incoming().reportId == existing().reportId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blocked', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Blocked Rules collection
+    match /blockedRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(ruleId)
+        && isValidBlockedRule(incoming(), ruleId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().hitCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(ruleId)
+        && isValidBlockedRule(incoming(), ruleId)
+        && incoming().ruleId == existing().ruleId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['hitCount', 'updatedAt']) && incoming().hitCount == existing().hitCount + 1) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['ruleType', 'pattern', 'reason', 'severity', 'active', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(ruleId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Admins lookup collection (read-only for verified users checking their own admin status, no client writes)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+    }
+  }
+}
